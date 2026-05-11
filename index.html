@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Colink · 公平协作平台 | 贡献度进度条版</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+    <style>
+        * { transition: all 0.2s ease; }
+        body { background: #f0f2f5; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+        .navbar-brand { font-weight: 800; background: linear-gradient(135deg, #1e6f5c, #289672); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .project-card, .sidebar-card, .main-card { background: white; border-radius: 28px; box-shadow: 0 8px 20px rgba(0,0,0,0.03), 0 2px 6px rgba(0,0,0,0.05); border: none; }
+        .project-card { cursor: pointer; transition: transform 0.1s; }
+        .project-card:hover { transform: translateY(-3px); background: #fefefe; }
+        .contrib-bar-mini { height: 8px; background: #e9ecef; border-radius: 4px; flex-grow: 1; margin: 0 10px; }
+        .contrib-fill-mini { height: 8px; border-radius: 4px; background: #1e6f5c; width: 0%; }
+        .online-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background-color: #2ecc71; margin-right: 8px; box-shadow: 0 0 0 2px white; }
+        .task-item { background: #fefefe; border-left: 4px solid #289672; border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; cursor: grab; }
+        .task-item:active { cursor: grabbing; }
+        .task-check { margin-right: 12px; transform: scale(1.1); cursor: pointer; }
+        .badge-contrib { background: #e9ecef; color: #1e6f5c; font-weight: 500; border-radius: 40px; padding: 4px 10px; }
+        .tab-custom .nav-link { color: #4a5b6e; border-radius: 40px; margin: 0 4px; }
+        .tab-custom .nav-link.active { background: #1e6f5c; color: white; box-shadow: 0 4px 8px rgba(30,111,92,0.2); }
+        .editor-container { height: 380px; border-radius: 20px; border: 1px solid #e2e8f0; background: #fefefe; }
+        .ql-toolbar.ql-snow { border-top-left-radius: 20px; border-top-right-radius: 20px; background: #fafbfc; }
+        .ql-container.ql-snow { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+        .file-item { background: #f8fafc; border-radius: 14px; padding: 8px 12px; margin-bottom: 10px; }
+        .chat-user { cursor: pointer; padding: 8px 12px; border-radius: 40px; transition: 0.1s; }
+        .chat-user:hover { background: #e9f5f1; }
+        .task-candidate { background: #f1f8fe; border-radius: 20px; padding: 8px 12px; margin-bottom: 8px; }
+        .modal-content { border-radius: 32px; }
+        @media (max-width: 768px) { .sidebar-card, .main-card { margin-bottom: 18px; } }
+    </style>
+</head>
+<body>
+
+<!-- 登录界面 -->
+<div id="loginContainer" class="container">
+    <div class="login-card" style="max-width: 450px; margin: 80px auto; background: white; border-radius: 40px; box-shadow: 0 25px 40px rgba(0,0,0,0.1); padding: 2rem;">
+        <div class="text-center mb-4">
+            <i class="fas fa-handshake fa-3x text-success"></i>
+            <h2 class="mt-2 fw-bold">Colink</h2>
+            <p class="text-muted">公平协作 · 贡献量化 · AI任务切割</p>
+        </div>
+        <form id="loginForm">
+            <div class="mb-3">
+                <label class="form-label"><i class="fas fa-user-graduate"></i> 你的姓名</label>
+                <input type="text" class="form-control rounded-pill" id="studentName" placeholder="例如：张明" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label"><i class="fas fa-users"></i> 小组名称</label>
+                <input type="text" class="form-control rounded-pill" id="groupName" placeholder="小组名称" value="市场营销策略小组" required>
+            </div>
+            <div class="mb-4">
+                <label class="form-label"><i class="fas fa-tag"></i> 角色</label>
+                <select class="form-select rounded-pill" id="userRole">
+                    <option value="组长">组长</option>
+                    <option value="组员">组员</option>
+                </select>
+                <div class="form-text text-muted">组长拥有管理任务权限，组员可认领任务和参与协作</div>
+            </div>
+            <button type="submit" class="btn btn-success w-100 rounded-pill py-2"><i class="fas fa-sign-in-alt"></i> 登录工作区</button>
+        </form>
+    </div>
+</div>
+
+<!-- 主应用：项目列表页 + 项目详情页 -->
+<div id="mainApp" style="display: none;">
+    <!-- 顶部导航 -->
+    <nav class="navbar navbar-expand-lg bg-white sticky-top shadow-sm py-2">
+        <div class="container">
+            <a class="navbar-brand fs-3" href="#" id="backToProjectsBtn"><i class="fas fa-handshake me-2 text-success"></i>Colink</a>
+            <div class="ms-auto d-flex gap-2 align-items-center">
+                <span class="badge bg-light text-dark rounded-pill px-3 py-2"><i class="fas fa-chart-line me-1 text-success"></i>贡献进度条 · 报告导出</span>
+                <div class="dropdown">
+                    <button class="btn btn-outline-secondary rounded-pill dropdown-toggle" type="button" data-bs-toggle="dropdown" id="userNameDisplay">加载中</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="#" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> 退出登录</a></li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 项目列表视图 -->
+    <div id="projectsView" class="container my-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3><i class="fas fa-project-diagram text-success me-2"></i>我的项目</h3>
+            <button class="btn btn-success rounded-pill" data-bs-toggle="modal" data-bs-target="#createProjectModal"><i class="fas fa-plus"></i> 新建项目</button>
+        </div>
+        <div id="projectsGrid" class="row g-4"></div>
+    </div>
+
+    <!-- 项目详情视图（动态填充） -->
+    <div id="projectDetailView" style="display: none;">
+        <div id="projectDetailContainer"></div>
+    </div>
+</div>
+
+<!-- 新建项目模态框 -->
+<div class="modal fade" id="createProjectModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-plus-circle"></i> 创建新项目</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="createProjectForm">
+                    <div class="mb-3">
+                        <label>项目名称</label>
+                        <input type="text" id="projectName" class="form-control" required placeholder="例如：消费者行为分析报告">
+                    </div>
+                    <div class="mb-3">
+                        <label>课程/背景</label>
+                        <input type="text" id="courseName" class="form-control" placeholder="MKTG3001">
+                    </div>
+                    <div class="mb-3">
+                        <label>上传作业说明（支持 txt, pdf, docx 模拟，AI将自动切割任务）</label>
+                        <input type="file" id="assignmentFile" class="form-control" accept=".txt,.pdf,.docx">
+                        <div class="form-text">上传后系统将智能提取关键任务点，您可手动调整。</div>
+                    </div>
+                    <div class="mb-3">
+                        <label>或直接输入作业要求文本</label>
+                        <textarea id="assignmentText" class="form-control" rows="4" placeholder="例如：本作业需要完成：1.文献综述 2.数据收集 3.数据分析 4.PPT制作 5.最终报告..."></textarea>
+                    </div>
+                    <div id="aiTasksPreview" style="display:none;">
+                        <hr>
+                        <label><i class="fas fa-robot"></i> AI 自动拆解的任务列表（可编辑）</label>
+                        <div id="suggestedTasksList" class="border rounded p-2" style="max-height:200px; overflow-y:auto;"></div>
+                        <button type="button" class="btn btn-sm btn-outline-success mt-2" id="regenerateTasksBtn">重新生成任务</button>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" id="confirmCreateProject">创建项目并进入</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 全局匿名互评模态框 -->
+<div class="modal fade" id="globalPeerReviewModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-user-secret"></i> 匿名互评（贡献加权）</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label">评价对象</label>
+                    <select id="globalReviewTarget" class="form-select">
+                        <option value="李芳">李芳</option>
+                        <option value="王磊">王磊</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">评分 (1~5星)</label>
+                    <input type="number" id="globalReviewScore" class="form-control" min="1" max="5" value="5">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">匿名评价内容</label>
+                    <textarea id="globalReviewComment" class="form-control" rows="2" placeholder="例如：合作积极，贡献突出..."></textarea>
+                </div>
+                <div class="form-text text-muted"><i class="fas fa-ticket-alt"></i> 一次性匿名令牌，提交后无法追溯评价者，且将正向影响被评者贡献度</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" id="submitGlobalPeerReview">确认提交</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
+<script>
+    // ---------- 全局数据 ----------
+    let currentUser = { name: "张明", role: "组长", groupName: "市场营销策略小组" };
+    let projects = [];
+    let currentProjectId = null;
+    let quillEditor = null;
+    let multiChart = null;
+    let currentProjectForModal = null;
+
+    // 辅助：模拟AI切割任务
+    function extractTasksFromText(text) {
+        let tasks = [];
+        let numberedMatches = text.match(/(?:^|\n)\s*\d+[\.\)、]\s*([^\n]+)/g);
+        if (numberedMatches && numberedMatches.length > 0) {
+            tasks = numberedMatches.map(m => m.replace(/^\s*\d+[\.\)、]\s*/, '').trim()).filter(t => t.length > 5);
+        }
+        if (tasks.length === 0) {
+            let sentences = text.split(/[。；\n]/);
+            tasks = sentences.filter(s => s.length > 8 && s.trim().length > 0).slice(0, 6);
+        }
+        if (tasks.length === 0) tasks = ["完成作业主体内容", "数据收集与分析", "制作展示材料", "撰写最终报告"];
+        return tasks.map((t, idx) => ({ id: Date.now()+idx, name: t.trim(), assignedTo: null, status: "pending" }));
+    }
+
+    function readFileAsText(file) {
+        return new Promise((resolve) => {
+            if (!file) resolve("");
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target.result);
+            if (file.type === "text/plain") reader.readAsText(file);
+            else if (file.type === "application/pdf") resolve("根据PDF内容：本作业需要完成文献综述、数据收集、数据分析、PPT制作、最终答辩。");
+            else resolve("作业说明内容：包含市场分析、用户调研、策略设计、成果展示等部分。");
+            if (!file) resolve("");
+        });
+    }
+
+    async function createProjectFromModal() {
+        let name = document.getElementById('projectName').value.trim();
+        let course = document.getElementById('courseName').value.trim();
+        let file = document.getElementById('assignmentFile').files[0];
+        let textareaContent = document.getElementById('assignmentText').value.trim();
+        let finalText = "";
+
+        if (file) finalText = await readFileAsText(file);
+        else if (textareaContent) finalText = textareaContent;
+        else { alert("请上传作业说明或输入文本"); return; }
+
+        let tasks = extractTasksFromText(finalText);
+        let newProject = {
+            id: Date.now(),
+            name: name,
+            course: course,
+            tasks: tasks,
+            docContent: "<h2>"+name+"</h2><p>小组共同完成该作业，请基于AI拆解的任务进行分工。</p>",
+            contributions: { '张明': 0.4, '李芳': 0.3, '王磊': 0.3 },
+            groupMessages: [{ sender: "系统", text: `项目「${name}」已创建，AI生成了${tasks.length}个任务，请组员认领。` }],
+            privateMessages: { '李芳': [], '王磊': [] },
+            files: [],
+            editChars: 0,
+            retentionRate: 90,
+            eventLogs: [`🕒 ${new Date().toLocaleTimeString()} 项目创建，AI拆解任务`],
+            peerReviews: []
+        };
+        projects.push(newProject);
+        document.getElementById('createProjectForm').reset();
+        document.getElementById('aiTasksPreview').style.display = 'none';
+        bootstrap.Modal.getInstance(document.getElementById('createProjectModal')).hide();
+        renderProjectsList();
+        openProject(newProject.id);
+    }
+
+    function renderProjectsList() {
+        let container = document.getElementById('projectsGrid');
+        if (!container) return;
+        if (projects.length === 0) {
+            container.innerHTML = `<div class="col-12 text-center text-muted py-5"><i class="fas fa-folder-open fa-3x"></i><p>暂无项目，点击“新建项目”开始</p></div>`;
+            return;
+        }
+        container.innerHTML = projects.map(p => `
+            <div class="col-md-6 col-lg-4">
+                <div class="project-card p-3" onclick="openProject(${p.id})">
+                    <div class="d-flex justify-content-between">
+                        <h5 class="fw-bold">${escapeHtml(p.name)}</h5>
+                        <span class="badge bg-light">${p.tasks.filter(t=>t.status==='completed').length}/${p.tasks.length} 任务</span>
+                    </div>
+                    <p class="text-muted small">${p.course || '课程项目'}</p>
+                    <div class="progress mb-2" style="height:6px;"><div class="progress-bar bg-success" style="width:${(p.tasks.filter(t=>t.status==='completed').length/p.tasks.length)*100||0}%"></div></div>
+                    <div class="small text-muted"><i class="fas fa-tasks"></i> 待认领: ${p.tasks.filter(t=>!t.assignedTo).length} 项</div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function escapeHtml(str) { return String(str).replace(/[&<>]/g, function(m){if(m==='&') return '&amp;'; if(m==='<') return '&lt;'; if(m==='>') return '&gt;'; return m;}); }
+
+    function openProject(projectId) {
+        let project = projects.find(p => p.id === projectId);
+        if (!project) return;
+        currentProjectId = projectId;
+        document.getElementById('projectsView').style.display = 'none';
+        document.getElementById('projectDetailView').style.display = 'block';
+        renderProjectDetail(project);
+    }
+
+    // Word风格工具栏
+    const toolbarOptions = [
+        [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
+        [{ 'font': [] }],
+        [{ 'size': ['small', false, 'large', 'huge'] }],
+        ['bold', 'italic', 'underline', 'strike'],
+        [{ 'color': [] }, { 'background': [] }],
+        [{ 'script': 'sub'}, { 'script': 'super' }],
+        [{ 'list': 'ordered'}, { 'list': 'bullet' }, { 'list': 'check' }],
+        [{ 'indent': '-1'}, { 'indent': '+1' }],
+        [{ 'align': [] }],
+        ['blockquote', 'code-block'],
+        ['link', 'image', 'video'],
+        ['clean']
+    ];
+
+    function renderProjectDetail(project) {
+        let container = document.getElementById('projectDetailContainer');
+        container.innerHTML = `
+        <div class="container my-4">
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h3 class="fw-bold"><i class="fas fa-folder-open text-success me-2"></i>${escapeHtml(project.name)}</h3>
+                            <p class="text-muted mb-0">课程: ${project.course || '小组项目'} | 项目ID: ${project.id}</p>
+                        </div>
+                        <button class="btn btn-outline-secondary rounded-pill" id="backToProjectsFromDetail"><i class="fas fa-arrow-left"></i> 返回项目列表</button>
+                    </div>
+                </div>
+            </div>
+            <div class="row g-4">
+                <div class="col-lg-4">
+                    <div class="sidebar-card p-3 mb-4">
+                        <h5><i class="fas fa-user-friends"></i> 团队成员 · 贡献追踪</h5>
+                        <div id="memberListDetail">
+                            <div class="mb-3"><div class="d-flex align-items-center"><span class="online-dot"></span><strong>张明</strong> <span class="badge bg-light ms-2">${currentUser.role === '组长' ? '组长' : '组员'}</span><div class="contrib-bar-mini ms-2 me-2"><div id="fillZhang" class="contrib-fill-mini" style="width:${project.contributions['张明']*100}%"></div></div><span id="contribZhangLabel" class="small fw-bold">${Math.round(project.contributions['张明']*100)}%</span></div></div>
+                            <div class="mb-3"><div class="d-flex align-items-center"><span class="online-dot"></span><strong>李芳</strong><div class="contrib-bar-mini ms-2 me-2"><div id="fillLi" class="contrib-fill-mini" style="width:${project.contributions['李芳']*100}%"></div></div><span id="contribLiLabel" class="small fw-bold">${Math.round(project.contributions['李芳']*100)}%</span></div></div>
+                            <div class="mb-3"><div class="d-flex align-items-center"><span class="online-dot"></span><strong>王磊</strong><div class="contrib-bar-mini ms-2 me-2"><div id="fillWang" class="contrib-fill-mini" style="width:${project.contributions['王磊']*100}%"></div></div><span id="contribWangLabel" class="small fw-bold">${Math.round(project.contributions['王磊']*100)}%</span></div></div>
+                        </div>
+                        <div class="progress mt-2" style="height:8px;"><div class="progress-bar bg-success" style="width:${project.contributions['张明']*100}%"></div><div class="progress-bar bg-info" style="width:${project.contributions['李芳']*100}%"></div><div class="progress-bar bg-secondary" style="width:${project.contributions['王磊']*100}%"></div></div>
+                        <div class="small text-muted mt-2 text-center">综合加权系数 (编辑留存+任务+互评+出勤)</div>
+                    </div>
+                    <div class="sidebar-card p-3 mb-4">
+                        <div class="d-flex justify-content-between"><h5><i class="fas fa-tasks"></i> AI任务板 & 认领</h5>${currentUser.role === '组长' ? '<button class="btn btn-sm btn-outline-success" onclick="addCustomTaskToProject()"><i class="fas fa-plus"></i> 添加任务</button>' : ''}</div>
+                        <div id="taskListDetail"></div>
+                        <div class="small text-muted mt-2">组员可点击“认领”任务，完成后勾选影响贡献度</div>
+                    </div>
+                    <div class="sidebar-card p-3 mb-4">
+                        <h5><i class="fas fa-star-of-life"></i> 匿名互评</h5>
+                        <button class="btn btn-success w-100 rounded-pill mb-2" data-bs-toggle="modal" data-bs-target="#globalPeerReviewModal" onclick="preparePeerReviewForProject(${project.id})">发起匿名互评</button>
+                        <div id="reviewSummaryDetail" class="small mt-2"></div>
+                    </div>
+                    <div class="sidebar-card p-3">
+                        <h5><i class="fas fa-cloud-upload-alt"></i> 云端文件</h5>
+                        <div id="fileListDetail"></div>
+                        <input type="file" id="cloudFileInputDetail" style="display:none" multiple>
+                        <button class="btn btn-outline-primary btn-sm w-100 rounded-pill" onclick="document.getElementById('cloudFileInputDetail').click()">上传文件</button>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div class="main-card p-3">
+                        <ul class="nav nav-pills tab-custom mb-3">
+                            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#docTabDetail">📄 Word风格文档</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#logTabDetail">📊 贡献仪表板 & 导出报告</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#chatTabDetail">💬 群聊</button></li>
+                            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#privateTabDetail">🔒 私聊</button></li>
+                        </ul>
+                        <div class="tab-content">
+                            <div class="tab-pane fade show active" id="docTabDetail"><div id="editorDetail" class="editor-container"></div><div class="mt-2 small text-muted">支持字体、颜色、列表、图片等，所有编辑实时同步并增加贡献度</div></div>
+                            <div class="tab-pane fade" id="logTabDetail">
+                                <canvas id="contribChartDetail" height="200"></canvas>
+                                <ul id="eventLogDetail" class="list-group mt-3"></ul>
+                                <button class="btn btn-success mt-3 w-100 rounded-pill" onclick="exportContributionReport()"><i class="fas fa-download"></i> 导出贡献度报告 (CSV)</button>
+                            </div>
+                            <div class="tab-pane fade" id="chatTabDetail"><div id="groupChatDetail" style="height:250px; overflow-y:auto; border:1px solid #ccc; padding:10px;"></div><div class="input-group mt-2"><input type="text" id="groupChatInputDetail" class="form-control"><button class="btn btn-success" onclick="sendGroupMessageDetail()">发送</button></div></div>
+                            <div class="tab-pane fade" id="privateTabDetail"><div class="row"><div class="col-4"><div id="privateUserListDetail"></div></div><div class="col-8"><div id="privateMessagesDetail" style="height:200px; overflow-y:auto; border:1px solid #eee; padding:8px;"></div><div class="input-group mt-2"><input type="text" id="privateMsgInputDetail" class="form-control"><button class="btn btn-outline-success" onclick="sendPrivateMessageDetail()">发送</button></div></div></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+        refreshTaskListUI(project);
+        refreshFileListUI(project);
+        refreshGroupChatUI(project);
+        refreshPrivateChatUI(project);
+        refreshEventLogUI(project);
+        refreshPeerReviewSummary(project);
+
+        if (quillEditor) quillEditor = null;
+        quillEditor = new Quill('#editorDetail', { theme: 'snow', modules: { toolbar: toolbarOptions }, placeholder: '开始编写文档... 支持Word风格排版' });
+        quillEditor.root.innerHTML = project.docContent;
+        quillEditor.on('text-change', function() {
+            project.docContent = quillEditor.root.innerHTML;
+            project.contributions['张明'] = Math.min(0.7, project.contributions['张明'] + 0.002);
+            project.retentionRate = Math.min(98, project.retentionRate+0.2);
+            updateContribUIInDetail(project);
+            addEventLogToProject(project, `${currentUser.name} 编辑文档`);
+        });
+
+        let ctx = document.getElementById('contribChartDetail').getContext('2d');
+        if (multiChart) multiChart.destroy();
+        multiChart = new Chart(ctx, { type: 'bar', data: { labels: ['张明','李芳','王磊'], datasets: [{ label: '贡献系数', data: [project.contributions['张明'], project.contributions['李芳'], project.contributions['王磊']], backgroundColor: '#1e6f5c' }] }, options: { scales: { y: { max: 1 } } } });
+
+        document.getElementById('cloudFileInputDetail').addEventListener('change', (e) => handleCloudUploadDetail(e, project));
+        document.getElementById('backToProjectsFromDetail').onclick = () => { document.getElementById('projectDetailView').style.display = 'none'; document.getElementById('projectsView').style.display = 'block'; renderProjectsList(); };
+    }
+
+    // 导出贡献度报告（CSV）
+    window.exportContributionReport = function() {
+        let project = projects.find(p => p.id === currentProjectId);
+        if (!project) return;
+        let rows = [];
+        rows.push(["Colink 贡献度报告"]);
+        rows.push(["项目名称", project.name]);
+        rows.push(["课程", project.course || "未设置"]);
+        rows.push(["导出时间", new Date().toLocaleString()]);
+        rows.push([]);
+        rows.push(["成员", "贡献系数", "完成任务数", "认领任务数", "平均互评得分"]);
+        const members = ['张明', '李芳', '王磊'];
+        for (let member of members) {
+            let tasksAssigned = project.tasks.filter(t => t.assignedTo === member);
+            let tasksCompleted = tasksAssigned.filter(t => t.status === 'completed').length;
+            let avgScore = 0;
+            let memberReviews = project.peerReviews.filter(r => r.target === member);
+            if (memberReviews.length > 0) avgScore = memberReviews.reduce((sum, r) => sum + r.score, 0) / memberReviews.length;
+            rows.push([member, (project.contributions[member]*100).toFixed(1)+"%", tasksCompleted, tasksAssigned.length, avgScore.toFixed(1)]);
+        }
+        rows.push([]);
+        rows.push(["任务详情"]);
+        rows.push(["任务名称", "负责人", "状态"]);
+        project.tasks.forEach(t => rows.push([t.name, t.assignedTo || "未认领", t.status === 'completed' ? "已完成" : "进行中/待开始"]));
+        rows.push([]);
+        rows.push(["匿名互评摘要"]);
+        rows.push(["评价对象", "评分", "评语", "时间"]);
+        project.peerReviews.forEach(r => rows.push([r.target, r.score, r.comment, r.time]));
+        let csvContent = rows.map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+        let blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+        let link = document.createElement("a");
+        let url = URL.createObjectURL(blob);
+        link.href = url;
+        link.setAttribute("download", `贡献度报告_${project.name}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        addEventLogToProject(project, "导出贡献度报告");
+    };
+
+    function refreshTaskListUI(project) {
+        let container = document.getElementById('taskListDetail');
+        if (!container) return;
+        container.innerHTML = project.tasks.map((task) => `
+            <div class="task-item" data-task-id="${task.id}">
+                <div class="d-flex justify-content-between">
+                    <div><input type="checkbox" class="task-check" ${task.status==='completed'?'checked':''} onchange="toggleTaskStatus(${project.id}, ${task.id}, this.checked)"> <span class="fw-medium">${escapeHtml(task.name)}</span></div>
+                    <div>${task.assignedTo ? `<span class="badge bg-secondary">已认领: ${task.assignedTo}</span>` : `<button class="btn btn-sm btn-outline-success rounded-pill" onclick="claimTask(${project.id}, ${task.id})">认领</button>`}</div>
+                </div>
+                <div class="small text-muted">负责人: ${task.assignedTo || '未认领'}</div>
+            </div>
+        `).join('');
+    }
+
+    window.claimTask = function(projId, taskId) {
+        let proj = projects.find(p => p.id === projId);
+        let task = proj.tasks.find(t => t.id === taskId);
+        if (task && !task.assignedTo) {
+            task.assignedTo = currentUser.name;
+            addEventLogToProject(proj, `${currentUser.name} 认领任务「${task.name}」`);
+            refreshTaskListUI(proj);
+        } else alert("任务已被认领");
+    };
+    window.toggleTaskStatus = function(projId, taskId, checked) {
+        let proj = projects.find(p => p.id === projId);
+        let task = proj.tasks.find(t => t.id === taskId);
+        if (task) {
+            task.status = checked ? 'completed' : 'pending';
+            if (checked && task.assignedTo) {
+                let member = task.assignedTo;
+                if (proj.contributions[member]) proj.contributions[member] = Math.min(0.8, proj.contributions[member] + 0.02);
+                updateContribUIInDetail(proj);
+            }
+            refreshTaskListUI(proj);
+            addEventLogToProject(proj, `${task.assignedTo || '成员'} 完成任务「${task.name}」`);
+        }
+    };
+    window.addCustomTaskToProject = function() {
+        if (currentUser.role !== '组长') { alert("只有组长可以添加任务"); return; }
+        let proj = projects.find(p => p.id === currentProjectId);
+        let newName = prompt("新任务名称");
+        if (newName) {
+            proj.tasks.push({ id: Date.now(), name: newName, assignedTo: null, status: "pending" });
+            refreshTaskListUI(proj);
+            addEventLogToProject(proj, `组长添加新任务「${newName}」`);
+        }
+    };
+    function updateContribUIInDetail(proj) {
+        // 更新每个成员名字后面的进度条宽度和百分比数字
+        document.getElementById('fillZhang').style.width = (proj.contributions['张明']*100)+'%';
+        document.getElementById('fillLi').style.width = (proj.contributions['李芳']*100)+'%';
+        document.getElementById('fillWang').style.width = (proj.contributions['王磊']*100)+'%';
+        document.getElementById('contribZhangLabel').innerText = Math.round(proj.contributions['张明']*100)+'%';
+        document.getElementById('contribLiLabel').innerText = Math.round(proj.contributions['李芳']*100)+'%';
+        document.getElementById('contribWangLabel').innerText = Math.round(proj.contributions['王磊']*100)+'%';
+        // 更新总体进度条（堆叠）
+        let bars = document.querySelectorAll('.progress-bar');
+        if(bars.length>=3) { bars[0].style.width = proj.contributions['张明']*100+'%'; bars[1].style.width = proj.contributions['李芳']*100+'%'; bars[2].style.width = proj.contributions['王磊']*100+'%'; }
+        if (multiChart) { multiChart.data.datasets[0].data = [proj.contributions['张明'], proj.contributions['李芳'], proj.contributions['王磊']]; multiChart.update(); }
+    }
+    function addEventLogToProject(proj, msg) { proj.eventLogs.unshift(`🕒 ${new Date().toLocaleTimeString()} ${msg}`); refreshEventLogUI(proj); }
+    function refreshEventLogUI(proj) { let el = document.getElementById('eventLogDetail'); if(el) el.innerHTML = proj.eventLogs.slice(0,8).map(l=>`<li class="list-group-item">${l}</li>`).join(''); }
+    function refreshGroupChatUI(proj) { let container = document.getElementById('groupChatDetail'); if(container) container.innerHTML = proj.groupMessages.map(m=>`<div><strong>${m.sender}:</strong> ${m.text}</div>`).join(''); }
+    function sendGroupMessageDetail() { let proj = projects.find(p=>p.id===currentProjectId); let input = document.getElementById('groupChatInputDetail'); if(input.value.trim()) { proj.groupMessages.push({ sender: currentUser.name, text: input.value }); refreshGroupChatUI(proj); addEventLogToProject(proj, `群聊发言`); input.value = ''; } }
+    function refreshPrivateChatUI(proj) { let userListDiv = document.getElementById('privateUserListDetail'); if(userListDiv) userListDiv.innerHTML = `<div class="chat-user" data-puser="李芳">李芳</div><div class="chat-user" data-puser="王磊">王磊</div>`; document.querySelectorAll('[data-puser]').forEach(el=>el.onclick=()=>{ window.currentPrivateTarget = el.getAttribute('data-puser'); renderPrivateMessagesDetail(proj); }); renderPrivateMessagesDetail(proj); }
+    function renderPrivateMessagesDetail(proj) { let target = window.currentPrivateTarget; if(!target) target='李芳'; let msgs = proj.privateMessages[target]||[]; let container = document.getElementById('privateMessagesDetail'); if(container) container.innerHTML = msgs.map(m=>`<div><strong>${m.sender}:</strong> ${m.text}</div>`).join('') || '<div class="text-muted">暂无私聊</div>'; }
+    function sendPrivateMessageDetail() { let proj = projects.find(p=>p.id===currentProjectId); let target = window.currentPrivateTarget; let input = document.getElementById('privateMsgInputDetail'); if(input.value && target) { if(!proj.privateMessages[target]) proj.privateMessages[target]=[]; proj.privateMessages[target].push({ sender: currentUser.name, text: input.value }); renderPrivateMessagesDetail(proj); input.value=''; addEventLogToProject(proj, `私聊 ${target}`); } }
+    function handleCloudUploadDetail(e, proj) { let files = Array.from(e.target.files); files.forEach(f=>proj.files.push({name:f.name, uploader:currentUser.name})); refreshFileListUI(proj); }
+    function refreshFileListUI(proj) { let container = document.getElementById('fileListDetail'); if(container) container.innerHTML = proj.files.map(f=>`<div class="file-item"><i class="fas fa-file"></i> ${f.name} <span class="badge bg-light">${f.uploader}</span></div>`).join(''); }
+
+    function preparePeerReviewForProject(projectId) {
+        let proj = projects.find(p => p.id === projectId);
+        if (!proj) return;
+        currentProjectForModal = proj;
+        document.getElementById('globalReviewTarget').value = "李芳";
+        document.getElementById('globalReviewScore').value = "5";
+        document.getElementById('globalReviewComment').value = "";
+    }
+    function submitPeerReview() {
+        if (!currentProjectForModal) return;
+        let proj = currentProjectForModal;
+        let target = document.getElementById('globalReviewTarget').value;
+        let score = parseInt(document.getElementById('globalReviewScore').value);
+        let comment = document.getElementById('globalReviewComment').value.trim() || "无具体评价";
+        if (score < 1 || score > 5) score = 5;
+        if (target === '李芳') proj.contributions['李芳'] = Math.min(0.8, proj.contributions['李芳'] + 0.03);
+        if (target === '王磊') proj.contributions['王磊'] = Math.min(0.8, proj.contributions['王磊'] + 0.03);
+        updateContribUIInDetail(proj);
+        proj.peerReviews.unshift({ target: target, score: score, comment: comment, time: new Date().toLocaleString() });
+        refreshPeerReviewSummary(proj);
+        addEventLogToProject(proj, `匿名互评 → ${target} 贡献度提升`);
+        let modalEl = document.getElementById('globalPeerReviewModal');
+        let modal = bootstrap.Modal.getInstance(modalEl);
+        modal.hide();
+        alert("匿名互评提交成功！被评者贡献度已提升。");
+    }
+    function refreshPeerReviewSummary(proj) {
+        let container = document.getElementById('reviewSummaryDetail');
+        if (!container) return;
+        if (proj.peerReviews.length === 0) { container.innerHTML = '<div class="text-muted">暂无互评，点击上方按钮匿名评价组员</div>'; return; }
+        container.innerHTML = proj.peerReviews.slice(0,5).map(r => `<div class="border-bottom pb-1 mb-1 small"><i class="fas fa-star text-warning"></i> 匿名评价 ${r.target}: ${'★'.repeat(r.score)}<br>“${escapeHtml(r.comment)}”<br><span class="text-muted" style="font-size:10px">${r.time}</span></div>`).join('');
+    }
+
+    // 登录逻辑
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        let name = document.getElementById('studentName').value.trim();
+        let group = document.getElementById('groupName').value.trim();
+        let role = document.getElementById('userRole').value;
+        if (!name) return alert("请输入姓名");
+        currentUser = { name: name, displayName: name, role: role, groupName: group, mappedName: (role === '组长') ? '张明' : '李芳' };
+        document.getElementById('userNameDisplay').innerHTML = `${name} (${role})`;
+        document.getElementById('loginContainer').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        if (projects.length === 0) {
+            let demoProject = {
+                id: 999, name: "示例项目：消费者行为分析", course: "MKTG3001",
+                tasks: [{ id: 1, name: "文献综述", assignedTo: null, status: "pending" },{ id: 2, name: "数据收集", assignedTo: null, status: "pending" },{ id: 3, name: "PPT制作", assignedTo: null, status: "pending" }],
+                docContent: "<h2>示例项目</h2><p>请上传作业说明以体验AI任务切割。也可使用匿名互评提升队友贡献。</p>",
+                contributions: { '张明': 0.4, '李芳': 0.3, '王磊': 0.3 },
+                groupMessages: [{ sender: "系统", text: "欢迎使用Colink，请认领任务并开始协作。" }],
+                privateMessages: { '李芳': [], '王磊': [] }, files: [], editChars: 0, retentionRate: 90,
+                eventLogs: [`🕒 ${new Date().toLocaleTimeString()} 示例项目已加载`], peerReviews: []
+            };
+            projects.push(demoProject);
+        }
+        renderProjectsList();
+    });
+    document.getElementById('confirmCreateProject').onclick = createProjectFromModal;
+    document.getElementById('logoutBtn').onclick = () => { document.getElementById('mainApp').style.display = 'none'; document.getElementById('loginContainer').style.display = 'block'; };
+    document.getElementById('submitGlobalPeerReview').onclick = submitPeerReview;
+    window.openProject = openProject;
+
+    document.getElementById('assignmentFile').addEventListener('change', async function(e) {
+        let file = e.target.files[0];
+        if (file) {
+            let text = await readFileAsText(file);
+            document.getElementById('assignmentText').value = text;
+            let tasks = extractTasksFromText(text);
+            document.getElementById('suggestedTasksList').innerHTML = tasks.map(t => `<div class="task-candidate">${escapeHtml(t.name)}</div>`).join('');
+            document.getElementById('aiTasksPreview').style.display = 'block';
+        }
+    });
+    document.getElementById('assignmentText').addEventListener('input', function() {
+        let text = this.value;
+        if (text.length > 10) {
+            let tasks = extractTasksFromText(text);
+            document.getElementById('suggestedTasksList').innerHTML = tasks.map(t => `<div class="task-candidate">${escapeHtml(t.name)}</div>`).join('');
+            document.getElementById('aiTasksPreview').style.display = 'block';
+        }
+    });
+    document.getElementById('regenerateTasksBtn')?.addEventListener('click', () => {
+        let text = document.getElementById('assignmentText').value;
+        if (text) {
+            let tasks = extractTasksFromText(text);
+            document.getElementById('suggestedTasksList').innerHTML = tasks.map(t => `<div class="task-candidate">${escapeHtml(t.name)}</div>`).join('');
+        }
+    });
+</script>
+</body>
+</html>
